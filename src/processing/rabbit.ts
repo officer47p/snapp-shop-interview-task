@@ -24,6 +24,7 @@ export class Rabbit implements OnModuleInit, BeforeApplicationShutdown {
   private readonly active = new Set<Promise<void>>();
   private connection!: AmqpConnectionManager;
   private publisher!: ChannelWrapper;
+  private publisherReady = false;
   private stopping = false;
 
   constructor(private readonly jobs: ProcessJobs) {}
@@ -34,13 +35,17 @@ export class Rabbit implements OnModuleInit, BeforeApplicationShutdown {
     this.connection = connect([url], { heartbeatIntervalInSeconds: 5, reconnectTimeInSeconds: 2 });
     this.connection.on('connect', () => this.logger.log('RabbitMQ connected'));
     this.connection.on('connectFailed', ({ err }) => this.logger.warn(`RabbitMQ connection failed: ${err.message}`));
-    this.connection.on('disconnect', ({ err }) => this.logger.warn(`RabbitMQ disconnected: ${err?.message}`));
+    this.connection.on('disconnect', ({ err }) => {
+      this.publisherReady = false;
+      this.logger.warn(`RabbitMQ disconnected: ${err?.message}`);
+    });
 
     this.publisher = this.connection.createChannel({
       confirm: true,
       json: true,
       publishTimeout: 5_000,
       setup: async (channel: Channel) => {
+        channel.once('close', () => { this.publisherReady = false; });
         await this.assertQueues(channel);
         channel.on('return', (message) => {
           const id = message.properties.messageId;
@@ -59,12 +64,13 @@ export class Rabbit implements OnModuleInit, BeforeApplicationShutdown {
         }
       },
     });
+    this.publisher.on('connect', () => { this.publisherReady = true; });
     this.publisher.on('error', (err) => this.logger.error('Publisher channel setup failed', err));
     consumer.on('error', (err) => this.logger.error('Consumer channel setup failed', err));
   }
 
   get canPublish() {
-    return this.connection.isConnected();
+    return this.publisherReady && this.connection.isConnected();
   }
 
   async publish(job: Job, outboxId: bigint) {
@@ -106,12 +112,12 @@ export class Rabbit implements OnModuleInit, BeforeApplicationShutdown {
   }
 
   private receive(channel: Channel, kind: JobKind, message: ConsumeMessage | null) {
+    if (this.stopping) return;
     if (!message) {
       this.logger.error(`Consumer was cancelled by RabbitMQ for ${kind}; reopening the connection`);
       this.connection.reconnect();
       return;
     }
-    if (this.stopping) return;
 
     const processing = this.handleDelivery(channel, kind, message);
     this.active.add(processing);

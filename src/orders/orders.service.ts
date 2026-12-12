@@ -5,6 +5,8 @@ import { Database } from '../infra/database';
 import { CreateOrderDto, ListEventsDto, ListOrdersDto, RetryOrderDto } from './order.dto';
 import { enqueue, lockOrder, recordEvent } from './order-state';
 
+const maxDatabaseBigInt = 9_223_372_036_854_775_807n;
+
 @Injectable()
 export class OrdersService {
   constructor(private readonly db: Database) {}
@@ -47,7 +49,10 @@ export class OrdersService {
           subscriptionDays: product.subscriptionDays,
         };
       });
-      const totalMinor = items.reduce((total, item) => total + item.unitPriceMinor * BigInt(item.quantity), 0n);
+      const totalMinor = items.reduce(
+        (total, item) => total + item.unitPriceMinor * BigInt(item.quantity), 0n,
+      );
+      if (totalMinor > maxDatabaseBigInt) throw new BadRequestException('Order total is too large');
 
       const id = randomUUID();
       const [created] = await tx.$queryRaw<{ id: string; status: OrderStatus }[]>`
@@ -122,7 +127,7 @@ export class OrdersService {
 
   async events(orderId: string, query: ListEventsDto) {
     const after = BigInt(query.after ?? 0);
-    if (after > 9_223_372_036_854_775_807n) throw new BadRequestException('Invalid event cursor');
+    if (after > maxDatabaseBigInt) throw new BadRequestException('Invalid event cursor');
     const order = await this.db.order.findUnique({ where: { id: orderId }, select: { id: true } });
     if (!order) throw new NotFoundException('Order not found');
     const events = await this.db.orderEvent.findMany({

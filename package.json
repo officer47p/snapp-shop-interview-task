@@ -13,8 +13,9 @@
     "start:worker": "node dist/worker.js",
     "db:deploy": "prisma migrate deploy",
     "db:seed": "node dist/seed.js",
-    "test": "npm run build && node --test --test-concurrency=1 test/*.test.cjs",
-    "start": "concurrently --kill-others-on-fail -n api,worker \"npm:start:api\" \"npm:start:worker\""
+    "test": "npm run build && node --env-file-if-exists=.env.test --test --test-concurrency=1 test/*.test.cjs",
+    "start": "concurrently --kill-others-on-fail -n api,worker \"npm:start:api\" \"npm:start:worker\"",
+    "db:test:deploy": "node --env-file=.env.test ./node_modules/prisma/build/index.js migrate deploy"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.0",

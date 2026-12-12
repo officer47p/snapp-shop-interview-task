@@ -1,0 +1,35 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Start test services
+        run: |
+          cp .env.test.example .env.test
+          docker compose --env-file .env.test -p orders-test up -d --wait --wait-timeout 120
+      - name: Apply migrations
+        run: npm run db:test:deploy
+      - run: npm test
+      - name: Print service logs
+        if: failure()
+        run: docker compose --env-file .env.test -p orders-test logs --tail=100
+      - name: Stop test services
+        if: always() && hashFiles('.env.test') != ''
+        run: docker compose --env-file .env.test -p orders-test down -v
