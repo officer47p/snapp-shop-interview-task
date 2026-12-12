@@ -1,0 +1,42 @@
+{
+  "name": "distributed-order-processing",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "scripts": {
+    "generate": "prisma generate",
+    "build": "npm run generate && tsc -p tsconfig.build.json",
+    "dev": "npm run generate && tsc-watch --project tsconfig.build.json --onSuccess \"npm run start\"",
+    "start:api": "node dist/main.js",
+    "start:worker": "node dist/worker.js",
+    "db:deploy": "prisma migrate deploy",
+    "db:seed": "node dist/seed.js",
+    "test": "npm run build && node --test --test-concurrency=1 test/*.test.cjs",
+    "start": "concurrently --kill-others-on-fail -n api,worker \"npm:start:api\" \"npm:start:worker\""
+  },
+  "dependencies": {
+    "@nestjs/common": "^11.1.0",
+    "@nestjs/core": "^11.1.0",
+    "@nestjs/platform-express": "^11.1.0",
+    "@prisma/adapter-pg": "7.10.0",
+    "@prisma/client": "7.10.0",
+    "amqp-connection-manager": "^5.0.0",
+    "amqplib": "^0.10.9",
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.14.2",
+    "dotenv": "^17.2.0",
+    "ioredis": "^5.8.0",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2"
+  },
+  "devDependencies": {
+    "@types/amqplib": "^0.10.7",
+    "@types/node": "^24.0.0",
+    "concurrently": "^9.2.0",
+    "prisma": "7.10.0",
+    "typescript": "~5.9.3",
+    "tsc-watch": "^7.2.0"
+  }
+}
